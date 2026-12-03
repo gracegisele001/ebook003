@@ -1,0 +1,961 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>우리 플립북</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{height:100%;}
+  body{
+    background:linear-gradient(135deg, #f7f8fa 0%, #eceef2 55%, #f1f2f5 100%);
+    font-family:'Pretendard','Noto Sans KR',sans-serif;color:#333844;
+    display:flex;flex-direction:column;align-items:center;
+    min-height:100%;padding:26px 16px 34px;position:relative;
+  }
+  .back-link{
+    position:absolute;top:22px;left:24px;
+    color:#8b93a3;font-size:12.5px;text-decoration:none;font-weight:600;
+    display:flex;align-items:center;gap:5px;
+  }
+  .back-link:hover{color:#2c313c;}
+
+  .hdr-sub{
+    font-size:11.5px;color:#9aa2b1;letter-spacing:.18em;font-weight:700;
+    text-align:center;margin-bottom:8px;text-transform:uppercase;
+  }
+  .hdr-title{font-size:19px;font-weight:800;color:#2c313c;text-align:center;margin-bottom:40px;}
+
+  .stage-wrap{display:flex;flex-direction:column;align-items:center;flex:1;justify-content:center;width:100%;}
+
+  .zoom-viewport{
+    position:relative;
+    height:min(560px,66vh);
+    aspect-ratio:var(--ar,0.707);
+    overflow:hidden;
+    touch-action:none;
+    transition:aspect-ratio .35s ease;
+  }
+  .stage{
+    position:relative;width:100%;height:100%;
+    perspective:2400px;
+    filter:drop-shadow(0 16px 38px rgba(30,34,48,.16)) drop-shadow(0 2px 8px rgba(30,34,48,.08));
+    transform-origin:center center;
+    transition:transform .15s ease-out;
+    cursor:grab;
+  }
+  .stage.dragging{cursor:grabbing;transition:none;}
+
+  .page-layer{
+    position:absolute;inset:0;overflow:hidden;z-index:1;
+    background-size:cover;background-position:center;background-color:#ffffff;
+  }
+  .page-layer.half{inset:auto;top:0;bottom:0;width:50%;}
+  .page-layer.half.left{left:0;}
+  .page-layer.half.right{right:0;}
+
+  .flip-leaf{
+    display:none;
+    position:absolute;top:0;bottom:0;z-index:5;
+    transform-style:preserve-3d;
+  }
+  .leaf-face{
+    position:absolute;inset:0;overflow:hidden;
+    background-size:cover;background-position:center;background-color:#ffffff;
+    backface-visibility:hidden;-webkit-backface-visibility:hidden;
+  }
+  .leaf-face.back{transform:rotateY(180deg);}
+  .flip-shade{position:absolute;top:0;bottom:0;z-index:6;pointer-events:none;opacity:0;}
+  .spine-shadow{
+    position:absolute;top:0;bottom:0;left:50%;width:70px;margin-left:-35px;z-index:3;
+    background:linear-gradient(to right, rgba(20,20,30,0) 0%, rgba(20,20,30,.14) 50%, rgba(20,20,30,0) 100%);
+    opacity:0;pointer-events:none;transition:opacity .25s;
+  }
+  .spine-shadow.on{opacity:1;}
+
+  .corner-zone{position:absolute;top:0;bottom:0;width:32%;z-index:8;cursor:pointer;}
+  .corner-zone.left{left:0;}
+  .corner-zone.right{right:0;}
+
+  .controls{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:22px;flex-wrap:wrap;}
+  .ctl-btn{
+    background:#ffffff;border:1px solid rgba(20,24,36,.08);color:#5b6270;
+    width:36px;height:36px;border-radius:50%;font-size:15px;cursor:pointer;
+    box-shadow:0 2px 7px rgba(20,24,36,.10);
+    display:flex;align-items:center;justify-content:center;transition:all .15s;
+  }
+  .ctl-btn:hover:not(:disabled){border-color:#c7ccd8;color:#1c2230;box-shadow:0 3px 10px rgba(20,24,36,.16);}
+  .ctl-btn:disabled{opacity:.28;cursor:default;}
+  .page-count{font-size:12.5px;color:#7d8494;font-weight:700;min-width:78px;text-align:center;}
+  .zoom-pct{
+    background:#ffffff;border:1px solid rgba(20,24,36,.08);color:#7d8494;
+    font-size:11.5px;font-weight:700;padding:0 13px;height:36px;border-radius:18px;
+    box-shadow:0 2px 7px rgba(20,24,36,.10);
+    display:flex;align-items:center;cursor:pointer;min-width:50px;justify-content:center;
+  }
+  .zoom-pct:hover{border-color:#c7ccd8;color:#1c2230;}
+  .divider{width:1px;height:20px;background:#d8dbe2;}
+
+  .hint{font-size:11px;color:#a7acb8;margin-top:16px;text-align:center;max-width:560px;line-height:1.7;}
+
+  .zoom-viewport.zoomed{
+    position:fixed;inset:0;width:100vw;height:100vh;z-index:300;
+    aspect-ratio:auto;
+    background:rgba(241,242,245,.97);
+    -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+    display:flex;align-items:center;justify-content:center;padding:52px;
+    transition:none;
+  }
+  .zoom-viewport.zoomed .stage{
+    width:auto;height:auto;max-width:100%;max-height:100%;
+    aspect-ratio:var(--ar,0.707);
+  }
+  body.is-zoomed{overflow:hidden;}
+  .zoom-exit{
+    display:none;position:fixed;top:22px;right:24px;z-index:301;
+    background:#ffffff;border:1px solid rgba(20,24,36,.08);color:#5b6270;
+    width:38px;height:38px;border-radius:50%;font-size:16px;cursor:pointer;
+    box-shadow:0 3px 10px rgba(20,24,36,.14);
+    align-items:center;justify-content:center;transition:all .15s;
+  }
+  .zoom-exit:hover{border-color:#c7ccd8;color:#1c2230;}
+  body.is-zoomed .zoom-exit{display:flex;}
+
+  /* ── 기본 틀 추가분: 재료 고르기 화면 · 글/그림 쪽 · 좁은 화면 ── */
+  .zoom-viewport{height:min(480px,64vh,calc((100vw - 32px) / var(--ar,1.4)));}
+  .pg-html{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;background:#ffffff;}
+  .book-hidden{display:none !important;}
+  .start-panel{
+    background:#ffffff;border:1px solid rgba(20,24,36,.08);border-radius:22px;
+    box-shadow:0 16px 38px rgba(30,34,48,.10),0 2px 8px rgba(30,34,48,.06);
+    padding:34px 30px;width:min(460px,100%);text-align:center;
+    display:flex;flex-direction:column;gap:16px;align-items:center;
+  }
+  .start-panel.drag{border-color:#9aa2b1;box-shadow:0 0 0 4px rgba(154,162,177,.18),0 16px 38px rgba(30,34,48,.10);}
+  .start-panel h2{font-size:17px;font-weight:800;color:#2c313c;}
+  .start-panel p{font-size:12.5px;color:#8b93a3;line-height:1.7;}
+  .start-btns{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;}
+  .start-btn{
+    background:#ffffff;border:1px solid rgba(20,24,36,.10);color:#2c313c;
+    font:inherit;font-size:13.5px;font-weight:700;padding:0 18px;height:42px;border-radius:21px;cursor:pointer;
+    box-shadow:0 2px 7px rgba(20,24,36,.10);transition:all .15s;
+  }
+  .start-btn:hover{border-color:#c7ccd8;box-shadow:0 3px 10px rgba(20,24,36,.16);}
+  .start-prog{font-size:12.5px;color:#5b6270;font-weight:700;min-height:20px;}
+
+  /* ── 추가: 새 파일 불러오기 버튼 (상단 우측) ── */
+  .reset-btn{
+    position:absolute;top:22px;right:24px;
+    background:#ffffff;border:1px solid rgba(20,24,36,.08);color:#6e7687;
+    font:inherit;font-size:12px;font-weight:700;padding:0 14px;height:32px;border-radius:16px;
+    cursor:pointer;box-shadow:0 2px 6px rgba(20,24,36,.08);transition:all .15s;
+  }
+  .reset-btn:hover{border-color:#c7ccd8;color:#2c313c;}
+
+  /* ── 추가: 자장가 배경음악 버튼 스타일 ── */
+  .bgm-btn{
+    background:#ffffff;border:1px solid rgba(20,24,36,.08);color:#7d8494;
+    font:inherit;font-size:12px;font-weight:700;padding:0 14px;height:36px;border-radius:18px;
+    box-shadow:0 2px 7px rgba(20,24,36,.10);
+    display:flex;align-items:center;gap:6px;cursor:pointer;transition:all .2s;
+  }
+  .bgm-btn:hover{border-color:#c7ccd8;color:#1c2230;}
+  .bgm-btn.playing{
+    background:linear-gradient(135deg,#fff5f7,#ffe8ee);
+    border-color:#f3b8c6;color:#d65a76;
+    box-shadow:0 2px 10px rgba(214,90,118,.18);
+  }
+  @keyframes noteFloat{0%,100%{transform:translateY(0);}50%{transform:translateY(-2px);}}
+  .bgm-btn.playing .note-icon{display:inline-block;animation:noteFloat 1.6s ease-in-out infinite;}
+</style>
+</head>
+<body>
+
+  <a id="back-link" class="back-link" href="#" style="display:none">← 돌아가기</a>
+  <button id="btn-reset" class="reset-btn book-hidden" type="button">📂 다른 파일 열기</button>
+
+  <div id="hdr-sub" class="hdr-sub"></div>
+  <div id="hdr-title" class="hdr-title"></div>
+
+  <div class="stage-wrap">
+    <div id="start-panel" class="start-panel book-hidden">
+      <h2>책을 펼칠 재료를 골라 주세요</h2>
+      <div class="start-btns">
+        <button class="start-btn" id="pick-pdf" type="button">📂 PDF 열기</button>
+        <button class="start-btn" id="pick-photos" type="button">🖼️ 사진 고르기</button>
+        <button class="start-btn" id="pick-sample" type="button">👀 예시 책 보기</button>
+      </div>
+      <p>PDF나 사진을 이 상자에 끌어다 놓아도 돼요.<br>파일은 서버로 보내지 않고 이 브라우저 안에서만 써요.</p>
+      <div id="start-prog" class="start-prog"></div>
+      <input id="file-pdf" type="file" accept="application/pdf" hidden>
+      <input id="file-photos" type="file" accept="image/*" multiple hidden>
+    </div>
+    <button id="zoom-exit" class="zoom-exit" title="확대 닫기">✕</button>
+    <div id="zoom-viewport" class="zoom-viewport book-hidden">
+      <div id="stage" class="stage">
+        <div id="slot-cover" class="page-layer"></div>
+        <div id="slot-left" class="page-layer half left"></div>
+        <div id="slot-right" class="page-layer half right"></div>
+        <div id="flip-leaf" class="flip-leaf">
+          <div id="leaf-front" class="leaf-face"></div>
+          <div id="leaf-back" class="leaf-face back"></div>
+        </div>
+        <div id="flip-shade" class="flip-shade"></div>
+        <div id="spine-shadow" class="spine-shadow"></div>
+        <div id="zone-prev" class="corner-zone left"></div>
+        <div id="zone-next" class="corner-zone right"></div>
+      </div>
+    </div>
+
+    <div id="controls" class="controls book-hidden">
+      <button id="btn-prev" class="ctl-btn">‹</button>
+      <div id="page-count" class="page-count">표지 1 / 1</div>
+      <button id="btn-next" class="ctl-btn">›</button>
+      <div class="divider"></div>
+      <button id="btn-zoom-out" class="ctl-btn">−</button>
+      <div id="zoom-pct" class="zoom-pct" title="클릭하면 100%로 초기화">100%</div>
+      <button id="btn-zoom-in" class="ctl-btn">+</button>
+      <div class="divider"></div>
+      <button id="btn-bgm" class="bgm-btn" type="button" title="모차르트 자장가 배경음악 켜기/끄기">
+        <span class="note-icon">🎵</span>
+        <span id="bgm-label">자장가 켜기</span>
+      </button>
+    </div>
+    <div id="hint" class="hint book-hidden">좌우 가장자리 클릭 · 버튼 · 방향키(← →)로 한 장씩 넘기기 &nbsp;·&nbsp; 휠/핀치/+ − 로 확대·축소 &nbsp;·&nbsp; 태블릿은 밀어서 넘기기 &nbsp;·&nbsp; 확대 중에는 드래그로 이동</div>
+  </div>
+
+<script>
+// ✏️ ===== 여기부터 바꿔도 돼요 =====
+const BOOK = {
+  sub: "AI융합 디지털 튜터 과정 · 어린이 그림책",   // 책 위 작은 회색 라벨
+  title: "내가 엄마를 선택했어",                 // 책 위 굵은 제목
+  back: "", backLabel: "돌아가기",              // 돌아가기 링크 주소 (없으면 비워 두기)
+  pdf: "book.pdf",                            // 배포 후 같은 폴더에 이 PDF가 있으면 자동으로 열려요
+  photos: [],                                 // 배포 후 같은 폴더의 사진 이름 목록
+  pageW: 840, pageH: 600                      // 가로형 판형(840 x 600) 기준 크기(px)
+};
+
+// 글·그림 쪽: 가로형 어린이 그림책 원고 (총 8쪽: 표지 1 + 본문 6 + 뒤표지 1)
+const PAGES_HTML = [
+  // 1쪽: 표지
+  {
+    html: `
+      <div style="height:100%;background:linear-gradient(135deg,#fff6e5 0%,#ffe3ec 55%,#e8f0ff 100%);display:flex;align-items:center;justify-content:space-between;padding:48px 64px;color:#3d2c2e;position:relative;overflow:hidden;">
+        <div style="position:absolute;top:28px;right:48px;font-size:28px;opacity:.7;">✨ ⭐ 🌙</div>
+        <div style="flex:1.1;padding-right:24px;">
+          <span style="display:inline-block;background:#ffffff;color:#e06d83;font-size:15px;font-weight:800;padding:8px 18px;border-radius:20px;box-shadow:0 4px 12px rgba(224,109,131,.15);margin-bottom:20px;">구름 위 작은 별의 비밀</span>
+          <h1 style="font-size:54px;font-weight:900;line-height:1.22;letter-spacing:-.02em;color:#382628;margin-bottom:20px;">내가 엄마를<br><span style="color:#e06d83;">선택했어</span></h1>
+          <p style="font-size:20px;line-height:1.65;color:#6b5255;margin-bottom:32px;">반짝이는 구름 위에서 지구별을 내려다보던<br>작은 아기 별이 엄마를 찾아온 이야기</p>
+          <div style="font-size:16px;font-weight:700;color:#8c6e72;">글 · 그림 &nbsp;|&nbsp; 우리 플립북 그림책방</div>
+        </div>
+        <div style="flex:0.9;display:flex;align-items:center;justify-content:center;">
+          <div style="width:310px;height:310px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ffffff 0%,#fff4d6 70%,#ffe4b5 100%);box-shadow:0 18px 40px rgba(224,109,131,.18);display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;">
+            <div style="font-size:115px;line-height:1;">👶⭐</div>
+            <div style="margin-top:12px;font-size:18px;font-weight:800;color:#d9822b;">“엄마, 거기 있었구나!”</div>
+          </div>
+        </div>
+      </div>
+    `
+  },
+  // 2쪽: 본문 1 (구름 위 별들의 나라)
+  {
+    html: `
+      <div style="height:100%;background:linear-gradient(180deg,#1d2647 0%,#324376 100%);padding:48px 56px;display:flex;flex-direction:column;justify-content:space-between;color:#f8f9fc;position:relative;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:15px;font-weight:700;color:#ffd97d;letter-spacing:.12em;">CHAPTER 01</span>
+          <span style="font-size:15px;color:#9aa8d1;font-weight:700;">2</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:40px;margin:auto 0;">
+          <div style="width:270px;height:270px;border-radius:36px;background:rgba(255,255,255,.08);border:2px solid rgba(255,230,150,.25);display:flex;align-items:center;justify-content:center;font-size:110px;flex-shrink:0;">
+            ☁️🌟
+          </div>
+          <div>
+            <h2 style="font-size:32px;font-weight:800;line-height:1.38;color:#ffe699;margin-bottom:20px;">구름 위 솜사탕 마을에는<br>작은 아기 별들이 살았어요</h2>
+            <p style="font-size:21px;line-height:1.8;color:#e4e9f7;">
+              아직 지구에 내려가지 않은 아기 별들은 매일 밤 망원경을 꺼내 놓고 반짝이는 지구별을 구경했지요.<br><br>
+              “나는 어떤 엄마, 아빠에게 갈까?”<br>
+              아기 별들의 마음은 늘 두근두근 설레었답니다.
+            </p>
+          </div>
+        </div>
+        <div style="height:6px;"></div>
+      </div>
+    `
+  },
+  // 3쪽: 본문 2 (수많은 사람 속에서 엄마 발견)
+  {
+    html: `
+      <div style="height:100%;background:#fffdf7;padding:48px 56px;display:flex;flex-direction:column;justify-content:space-between;color:#3a312c;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:15px;font-weight:700;color:#e08e45;letter-spacing:.12em;">CHAPTER 02</span>
+          <span style="font-size:15px;color:#b5a69c;font-weight:700;">3</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:40px;margin:auto 0;">
+          <div style="flex:1;">
+            <h2 style="font-size:32px;font-weight:800;line-height:1.38;color:#3a2a21;margin-bottom:20px;">수많은 사람들 사이로<br>따뜻한 빛이 반짝였어요</h2>
+            <p style="font-size:21px;line-height:1.8;color:#574940;">
+              망원경 너머로 바쁘게 걸어가는 수많은 사람들이 보였어요. 그중 한 사람에게서 유독 포근하고 따뜻한 햇살 같은 빛이 흘러나왔지요.<br><br>
+              웃을 때 눈가에 생기는 다정한 주름, 꽃을 보며 걸음을 멈추는 착한 마음씨에 아기 별은 한눈에 반해 버렸어요.
+            </p>
+          </div>
+          <div style="width:270px;height:270px;border-radius:36px;background:linear-gradient(135deg,#fff0d6,#ffe0b5);display:flex;align-items:center;justify-content:center;font-size:110px;flex-shrink:0;">
+            🔭💛
+          </div>
+        </div>
+        <div style="height:6px;"></div>
+      </div>
+    `
+  },
+  // 4쪽: 본문 3 (엄마를 선택한 이유)
+  {
+    html: `
+      <div style="height:100%;background:#fff6f8;padding:48px 56px;display:flex;flex-direction:column;justify-content:space-between;color:#3d2b30;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:15px;font-weight:700;color:#d95b78;letter-spacing:.12em;">CHAPTER 03</span>
+          <span style="font-size:15px;color:#bfa3aa;font-weight:700;">4</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:40px;margin:auto 0;">
+          <div style="width:270px;height:270px;border-radius:36px;background:linear-gradient(135deg,#ffe3ea,#ffc9d6);display:flex;align-items:center;justify-content:center;font-size:110px;flex-shrink:0;">
+            🌷👩
+          </div>
+          <div>
+            <h2 style="font-size:32px;font-weight:800;line-height:1.38;color:#b83b58;margin-bottom:20px;">“결정했어! 저분이 바로<br>내 엄마가 될 사람이야!”</h2>
+            <p style="font-size:21px;line-height:1.8;color:#594147;">
+              구름 할아버지가 물었어요. “정말 저분에게 가겠니? 때로는 서툴고 힘들어할 수도 있단다.”<br><br>
+              아기 별은 고개를 끄덕이며 환하게 웃었어요.<br>
+              <b>“괜찮아요! 내가 꼭 안아 주고 웃게 해 줄 거니까요!”</b>
+            </p>
+          </div>
+        </div>
+        <div style="height:6px;"></div>
+      </div>
+    `
+  },
+  // 5쪽: 본문 4 (무지개 미끄럼틀을 타고)
+  {
+    html: `
+      <div style="height:100%;background:linear-gradient(135deg,#eef8ff 0%,#f3f0ff 100%);padding:48px 56px;display:flex;flex-direction:column;justify-content:space-between;color:#2b3545;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:15px;font-weight:700;color:#4a89dc;letter-spacing:.12em;">CHAPTER 04</span>
+          <span style="font-size:15px;color:#9aa8bd;font-weight:700;">5</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:40px;margin:auto 0;">
+          <div style="flex:1;">
+            <h2 style="font-size:32px;font-weight:800;line-height:1.38;color:#2d5fa8;margin-bottom:20px;">슈우웅— 무지개 미끄럼틀을 타고<br>엄마 품으로 날아갔어요</h2>
+            <p style="font-size:21px;line-height:1.8;color:#435166;">
+              반짝이는 별가루를 주머니에 가득 담고, 아기 별은 일곱 빛깔 무지개 미끄럼틀을 탔어요.<br><br>
+              바람을 가르는 기분이 짜릿했지만 하나도 무섭지 않았어요. 미끄럼틀 끝에서 엄마가 두 팔을 벌려 기다리고 있었거든요!
+            </p>
+          </div>
+          <div style="width:270px;height:270px;border-radius:36px;background:#ffffff;box-shadow:0 12px 28px rgba(74,137,220,.14);display:flex;align-items:center;justify-content:center;font-size:110px;flex-shrink:0;">
+            🌈✨
+          </div>
+        </div>
+        <div style="height:6px;"></div>
+      </div>
+    `
+  },
+  // 6쪽: 본문 5 (첫 만남의 순간)
+  {
+    html: `
+      <div style="height:100%;background:#f3fbf6;padding:48px 56px;display:flex;flex-direction:column;justify-content:space-between;color:#253b2e;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:15px;font-weight:700;color:#37a169;letter-spacing:.12em;">CHAPTER 05</span>
+          <span style="font-size:15px;color:#97b5a3;font-weight:700;">6</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:40px;margin:auto 0;">
+          <div style="width:270px;height:270px;border-radius:36px;background:linear-gradient(135deg,#dcf7e6,#bfeccf);display:flex;align-items:center;justify-content:center;font-size:110px;flex-shrink:0;">
+            🤱💚
+          </div>
+          <div>
+            <h2 style="font-size:32px;font-weight:800;line-height:1.38;color:#247a4d;margin-bottom:20px;">“응애!” 반가운 첫인사에<br>엄마는 눈물을 글썽였어요</h2>
+            <p style="font-size:21px;line-height:1.8;color:#3b5746;">
+              드디어 만난 엄마의 품은 하늘의 구름보다 훨씬 더 폭신하고 따뜻했어요.<br><br>
+              엄마는 아기 별의 작은 손을 꼭 잡으며 속삭였지요.<br>
+              “우리 아가, 엄마에게 와 주어서 정말 고마워.”
+            </p>
+          </div>
+        </div>
+        <div style="height:6px;"></div>
+      </div>
+    `
+  },
+  // 7쪽: 본문 6 (오늘도 함께하는 기적)
+  {
+    html: `
+      <div style="height:100%;background:#fffaf0;padding:48px 56px;display:flex;flex-direction:column;justify-content:space-between;color:#3d3224;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:15px;font-weight:700;color:#d68910;letter-spacing:.12em;">CHAPTER 06</span>
+          <span style="font-size:15px;color:#b8aa96;font-weight:700;">7</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:40px;margin:auto 0;">
+          <div style="flex:1;">
+            <h2 style="font-size:32px;font-weight:800;line-height:1.38;color:#b56e07;margin-bottom:20px;">세상에서 제일 잘한 일,<br>바로 엄마를 선택한 거예요</h2>
+            <p style="font-size:21px;line-height:1.8;color:#594b38;">
+              지금도 가끔 밤하늘의 별을 볼 때면 구름 위에서의 약속이 떠올라요.<br><br>
+              엄마가 지칠 때면 내가 먼저 달려가 꼭 안아 줄게요. 우연이 아니라 내가 직접 고른 우리 엄마, 세상에서 제일 사랑해요!
+            </p>
+          </div>
+          <div style="width:270px;height:270px;border-radius:36px;background:linear-gradient(135deg,#fff0cc,#ffe19c);display:flex;align-items:center;justify-content:center;font-size:110px;flex-shrink:0;">
+            👩‍👧❤️
+          </div>
+        </div>
+        <div style="height:6px;"></div>
+      </div>
+    `
+  },
+  // 8쪽: 뒤표지
+  {
+    html: `
+      <div style="height:100%;background:linear-gradient(135deg,#e8f0ff 0%,#ffe3ec 55%,#fff6e5 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:48px 64px;color:#3d2c2e;text-align:center;">
+        <div style="font-size:68px;margin-bottom:20px;">🌟📖🌟</div>
+        <h2 style="font-size:34px;font-weight:900;margin-bottom:16px;color:#382628;">내가 엄마를 선택했어</h2>
+        <p style="font-size:19px;color:#6b5255;line-height:1.75;max-width:560px;margin-bottom:34px;">
+          세상의 수많은 별과 사람 중에서 우리가 가족으로 만난 건<br>
+          하늘이 맺어 준 가장 눈부신 기적입니다.<br>
+          오늘 밤, 아이와 엄마가 서로를 꼭 안아 주세요.
+        </p>
+        <div style="display:flex;gap:12px;align-items:center;">
+          <span style="padding:10px 24px;border-radius:24px;background:#ffffff;box-shadow:0 4px 12px rgba(56,38,40,.08);font-size:15px;font-weight:800;color:#e06d83;">끝 · THE END</span>
+        </div>
+      </div>
+    `
+  }
+];
+
+// 추가 기능 자리: 책이 준비되면 실행돼요.
+// 쓸 수 있는 것: BOOKAPI.goNext(), BOOKAPI.goPrev(), BOOKAPI.goTo(쪽), BOOKAPI.total,
+//               window.onPageChange = (지금쪽) => { ... }
+function extras(){
+  // 상단 '다른 파일 열기' 버튼을 누르면 파일 선택 화면으로 전환
+  const resetBtn = document.getElementById('btn-reset');
+  resetBtn.classList.remove('book-hidden');
+  resetBtn.onclick = () => {
+    stopLullaby();
+    ['zoom-viewport', 'controls', 'hint', 'btn-reset'].forEach(id => document.getElementById(id).classList.add('book-hidden'));
+    document.getElementById('start-prog').textContent = '';
+    document.getElementById('start-panel').classList.remove('book-hidden');
+  };
+
+  // ── 모차르트의 자장가 (Wiegenlied, K.350) 오르골 신시사이저 ──
+  const bgmBtn = document.getElementById('btn-bgm');
+  const bgmLabel = document.getElementById('bgm-label');
+  let audioCtx = null;
+  let isBgmPlaying = false;
+  let loopTimer = null;
+  let activeNodes = [];
+
+  // 음계 주파수 매핑 (F장조 - 따뜻하고 포근한 음역대)
+  const FREQ = {
+    'C4': 261.63, 'D4': 293.66, 'E4': 329.63, 'F4': 349.23, 'G4': 392.00,
+    'A4': 440.00, 'Bb4': 466.16, 'B4': 493.88,
+    'C5': 523.25, 'D5': 587.33, 'Eb5': 622.25, 'E5': 659.25, 'F5': 698.46, 'G5': 783.99, 'A5': 880.00,
+    'F3': 174.61, 'A3': 220.00, 'Bb3': 233.08, 'C4_B': 261.63
+  };
+
+  // 모차르트 자장가 악보 데이터: [멜로디음, 반주음, 박자 길이(초)]
+  // 6/8박자의 흔들리는 요람 리듬 (1박 = 약 0.48초)
+  const B = 0.46;
+  const SCORE = [
+    // "잘 자라 우리 아가 앞뜰과 뒷동산에"
+    ['A4', 'F3', B], ['A4', 'C4_B', B], ['C5', 'A3', B], ['A4', 'F3', B], ['A4', 'C4_B', B], ['C5', 'A3', B],
+    ['A4', 'F3', B*0.75], ['C5', null, B*0.25], ['F5', 'C4_B', B], ['E5', 'A3', B], ['D5', 'Bb3', B], ['D5', null, B], ['C5', 'C4_B', B],
+    // "새들도 아기 양도 다 자고 있구나"
+    ['G4', 'C4_B', B], ['A4', 'Bb3', B], ['Bb4', 'G4', B], ['G4', 'C4_B', B], ['G4', 'Bb3', B], ['A4', 'C4_B', B],
+    ['Bb4', 'C4_B', B], ['G4', null, B*0.5], ['Bb4', null, B*0.5], ['E5', 'C4_B', B], ['D5', 'Bb3', B], ['C5', 'A3', B], ['F5', 'F3', B], ['A4', 'C4_B', B],
+    // 후렴부: "달님도 별님도 창가에 찾아와"
+    ['Bb4', 'Bb3', B], ['Bb4', 'D4', B], ['D5', 'F4', B], ['F5', 'Bb3', B], ['D5', 'F4', B], ['Bb4', 'D4', B],
+    ['A4', 'F3', B], ['A4', 'C4_B', B], ['C5', 'F4', B], ['F5', 'A3', B], ['C5', 'F4', B], ['A4', 'C4_B', B],
+    // "우리 아가 잘 자라 꿈나라로 가거라"
+    ['G4', 'C4_B', B], ['C5', 'E4', B], ['E5', 'G4', B], ['D5', 'Bb3', B], ['C5', 'C4_B', B], ['Bb4', 'E4', B],
+    ['A4', 'F3', B*2], [null, 'C4_B', B], ['F4', 'F3', B*2.5], [null, null, B*1.5]
+  ];
+
+  function playMusicBoxNote(freq, startTime, duration, volume){
+    if (!audioCtx || !freq) return;
+    const osc = audioCtx.createOscillator();
+    const subOsc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+
+    // 오르골 특유의 맑고 영롱한 배음 조합
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, startTime);
+
+    subOsc.type = 'triangle';
+    subOsc.frequency.setValueAtTime(freq * 2, startTime); // 한 옥타브 위 잔잔한 배음
+    const subGain = audioCtx.createGain();
+    subGain.gain.setValueAtTime(0.08, startTime);
+
+    // 부드럽게 울리고 길게 여운이 남는 엔벨로프
+    gain.gain.setValueAtTime(0.0001, startTime);
+    gain.gain.linearRampToValueAtTime(volume, startTime + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration * 2.2);
+
+    osc.connect(gain);
+    subOsc.connect(subGain);
+    subGain.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    osc.start(startTime);
+    subOsc.start(startTime);
+    osc.stop(startTime + duration * 2.3);
+    subOsc.stop(startTime + duration * 2.3);
+
+    activeNodes.push(osc, subOsc);
+  }
+
+  function scheduleSong(){
+    if (!isBgmPlaying) return;
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+
+    let cursor = audioCtx.currentTime + 0.08;
+    let totalDuration = 0;
+
+    SCORE.forEach(([melody, bass, dur]) => {
+      if (melody && FREQ[melody]) {
+        playMusicBoxNote(FREQ[melody], cursor, dur, 0.14);
+      }
+      if (bass && FREQ[bass]) {
+        playMusicBoxNote(FREQ[bass], cursor, dur * 1.4, 0.055);
+      }
+      cursor += dur;
+      totalDuration += dur;
+    });
+
+    // 곡이 끝나면 자연스럽게 다시 반복 재생
+    loopTimer = setTimeout(() => {
+      activeNodes = [];
+      scheduleSong();
+    }, totalDuration * 1000);
+  }
+
+  function startLullaby(){
+    if (isBgmPlaying) return;
+    isBgmPlaying = true;
+    bgmBtn.classList.add('playing');
+    bgmLabel.textContent = '자장가 끄기';
+    scheduleSong();
+  }
+
+  function stopLullaby(){
+    isBgmPlaying = false;
+    bgmBtn.classList.remove('playing');
+    bgmLabel.textContent = '자장가 켜기';
+    if (loopTimer) {
+      clearTimeout(loopTimer);
+      loopTimer = null;
+    }
+    activeNodes.forEach(node => {
+      try { node.stop(); } catch (e) {}
+    });
+    activeNodes = [];
+  }
+
+  bgmBtn.addEventListener('click', () => {
+    if (isBgmPlaying) stopLullaby();
+    else startLullaby();
+  });
+
+  // 책장을 처음 넘길 때 음악이 꺼져 있다면 은은하게 자동 시작 (사용자 상호작용 시점)
+  let autoStarted = false;
+  window.onPageChange = (pageNum) => {
+    if (!autoStarted && pageNum > 1 && !isBgmPlaying) {
+      autoStarted = true;
+      startLullaby();
+    }
+  };
+}
+// 🔒 ===== 여기부터는 바꾸지 마세요 (우리 플립북 기본 틀) =====
+
+let PAGES = [];
+const $id = id => document.getElementById(id);
+document.title = BOOK.title;
+$id('hdr-sub').textContent = BOOK.sub;
+$id('hdr-title').textContent = BOOK.title;
+if (BOOK.back) { const b = $id('back-link'); b.href = BOOK.back; b.textContent = '← ' + BOOK.backLabel; b.style.display = 'flex'; }
+
+const SAMPLE = [
+  {html:'<div style="height:100%;background:linear-gradient(160deg,#fdf6ec,#f3e6d3);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#3a2f25"><div style="font-size:120px">🐱</div><div style="font-size:44px;font-weight:800">고양이 반장의 하루</div><div style="font-size:20px;color:#8a7560">예시 그림책</div></div>'},
+  {html:'<div style="height:100%;padding:60px 54px;background:#fffaf2;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#3a2f25"><div style="font-size:150px;text-align:center;margin:40px 0 50px">🌅</div><div style="font-size:28px;line-height:1.75">아침 해가 골목을 비추면<br>고양이 반장은 제일 먼저<br>순찰을 나서요.</div></div>'},
+  {html:'<div style="height:100%;padding:60px 54px;background:#f4f8ff;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#25303a"><div style="font-size:150px;text-align:center;margin:40px 0 50px">🧺</div><div style="font-size:28px;line-height:1.75">시장 할머니의 바구니가<br>기우뚱! 반장이 꼬리로<br>살짝 받쳐 드렸어요.</div></div>'},
+  {html:'<div style="height:100%;padding:60px 54px;background:#eef6f1;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#24352c"><div style="font-size:150px;text-align:center;margin:40px 0 50px">☔</div><div style="font-size:28px;line-height:1.75">비가 오는 오후에는<br>처마 밑에서 아이들과<br>빗소리를 들었지요.</div></div>'},
+  {html:'<div style="height:100%;padding:60px 54px;background:#1f2540;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#f3eee4"><div style="font-size:150px;text-align:center;margin:40px 0 50px">🌙</div><div style="font-size:28px;line-height:1.75">별이 뜨면 반장은<br>지붕 위에서 골목을<br>한 번 더 둘러봐요.</div></div>'},
+  {html:'<div style="height:100%;background:linear-gradient(160deg,#f3e6d3,#fdf6ec);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#3a2f25"><div style="font-size:30px;font-weight:800">끝</div><div style="font-size:18px;color:#8a7560">우리 플립북 기본 틀 예시</div></div>'}
+];
+
+function setProg(msg){ $id('start-prog').textContent = msg || ''; }
+function loadScript(src){ return new Promise((ok, bad) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = bad; document.head.appendChild(s); }); }
+async function pdfToPages(buf){
+  if (!window.pdfjsLib) {
+    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  }
+  const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+  const list = [];
+  for (let i = 1; i <= pdf.numPages; i++) {
+    setProg(`책을 펼치는 중… ${i} / ${pdf.numPages}쪽`);
+    const page = await pdf.getPage(i);
+    const vp = page.getViewport({ scale: 1.8 });
+    const c = document.createElement('canvas');
+    c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    list.push({ src: c.toDataURL('image/jpeg', 0.8), w: c.width, h: c.height });
+  }
+  return list;
+}
+function loadImage(url){ return new Promise((ok, bad) => { const im = new Image(); im.onload = () => ok(im); im.onerror = bad; im.src = url; }); }
+async function photosToPages(urls){
+  const W = 1000, H = 1414, pad = 56, list = [];
+  for (let i = 0; i < urls.length; i++) {
+    setProg(`사진을 책에 붙이는 중… ${i + 1} / ${urls.length}장`);
+    const im = await loadImage(urls[i]);
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+    const k = Math.min((W - pad * 2) / im.naturalWidth, (H - pad * 2) / im.naturalHeight);
+    const w = im.naturalWidth * k, h = im.naturalHeight * k;
+    ctx.drawImage(im, (W - w) / 2, (H - h) / 2, w, h);
+    list.push({ src: c.toDataURL('image/jpeg', 0.82), w: W, h: H });
+  }
+  return list;
+}
+function showPanel(){ $id('start-panel').classList.remove('book-hidden'); }
+async function openPdfFile(file){
+  try { setProg('PDF를 여는 중…'); PAGES = await pdfToPages(await file.arrayBuffer()); startBook(); }
+  catch (e) { setProg('PDF를 열지 못했어요. 다른 파일로 해 보세요.'); }
+}
+async function openPhotoFiles(files){
+  const imgs = [...files].filter(f => f.type.startsWith('image/'));
+  if (!imgs.length) return;
+  try { PAGES = await photosToPages(imgs.map(f => URL.createObjectURL(f))); startBook(); }
+  catch (e) { setProg('사진을 불러오지 못했어요.'); }
+}
+$id('pick-pdf').addEventListener('click', () => $id('file-pdf').click());
+$id('pick-photos').addEventListener('click', () => $id('file-photos').click());
+$id('pick-sample').addEventListener('click', () => { PAGES = SAMPLE.map(p => ({ html: p.html, w: BOOK.pageW, h: BOOK.pageH })); startBook(); });
+$id('file-pdf').addEventListener('change', e => { if (e.target.files[0]) openPdfFile(e.target.files[0]); });
+$id('file-photos').addEventListener('change', e => openPhotoFiles(e.target.files));
+const panelEl = $id('start-panel');
+panelEl.addEventListener('dragover', e => { e.preventDefault(); panelEl.classList.add('drag'); });
+panelEl.addEventListener('dragleave', () => panelEl.classList.remove('drag'));
+panelEl.addEventListener('drop', e => {
+  e.preventDefault(); panelEl.classList.remove('drag');
+  const fs = [...e.dataTransfer.files];
+  const pdf = fs.find(f => f.type === 'application/pdf');
+  if (pdf) openPdfFile(pdf); else openPhotoFiles(fs);
+});
+
+async function boot(){
+  if (PAGES_HTML.length) { PAGES = PAGES_HTML.map(p => ({ html: p.html, w: BOOK.pageW, h: BOOK.pageH })); return startBook(); }
+  if (location.protocol.startsWith('http')) {
+    if (BOOK.photos.length) { try { PAGES = await photosToPages(BOOK.photos); return startBook(); } catch (e) {} }
+    if (BOOK.pdf) {
+      try { const r = await fetch(BOOK.pdf); if (r.ok) { setProg('PDF를 여는 중…'); showPanel(); PAGES = await pdfToPages(await r.arrayBuffer()); return startBook(); } } catch (e) {}
+    }
+  }
+  setProg(''); showPanel();
+}
+
+function startBook(){
+  ['start-panel'].forEach(id => $id(id).classList.add('book-hidden'));
+  ['zoom-viewport', 'controls', 'hint'].forEach(id => $id(id).classList.remove('book-hidden'));
+const TOTAL = PAGES.length;
+const AR_SINGLE = PAGES[0].w / PAGES[0].h;
+const AR_SPREAD = AR_SINGLE * 2;
+function pageSrc(n){ return PAGES[n-1].src; }
+
+const viewport = document.getElementById('zoom-viewport');
+const stageEl = document.getElementById('stage');
+const slotCover = document.getElementById('slot-cover');
+const slotLeft = document.getElementById('slot-left');
+const slotRight = document.getElementById('slot-right');
+const leaf = document.getElementById('flip-leaf');
+const leafFront = document.getElementById('leaf-front');
+const leafBack = document.getElementById('leaf-back');
+const shadeEl = document.getElementById('flip-shade');
+const spineEl = document.getElementById('spine-shadow');
+const pageCountEl = document.getElementById('page-count');
+const btnPrev = document.getElementById('btn-prev');
+const btnNext = document.getElementById('btn-next');
+
+let mode='cover', leftNum=0, rightNum=0, flipping=false;
+
+function updateUI(){
+  if(mode==='cover'){
+    slotCover.style.display='block';
+    slotLeft.style.display='none';
+    slotRight.style.display='none';
+    paint(slotCover,1);
+    viewport.style.setProperty('--ar', AR_SINGLE);
+    pageCountEl.textContent = `표지 1 / ${TOTAL}`;
+    spineEl.classList.remove('on');
+    btnPrev.disabled=true;
+    btnNext.disabled = TOTAL<2;
+  } else {
+    slotCover.style.display='none';
+    slotLeft.style.display='block';
+    slotRight.style.display='block';
+    paint(slotLeft,leftNum);
+    if(rightNum<=TOTAL){
+      slotRight.style.visibility='visible';
+      paint(slotRight,rightNum);
+      pageCountEl.textContent = `${leftNum} - ${rightNum} / ${TOTAL}`;
+    } else {
+      slotRight.style.visibility='hidden';
+      pageCountEl.textContent = `${leftNum} / ${TOTAL}`;
+    }
+    viewport.style.setProperty('--ar', AR_SPREAD);
+    spineEl.classList.add('on');
+    btnPrev.disabled=false;
+    btnNext.disabled = rightNum>=TOTAL;
+  }
+  layoutZoomedStage();
+  fitAll();
+  if (typeof window.onPageChange === 'function') { try { window.onPageChange(mode === 'cover' ? 1 : leftNum); } catch (e) {} }
+}
+
+function easeInOutCubic(t){ return t<0.5 ? 4*t*t*t : 1-Math.pow(-2*t+2,3)/2; }
+
+function animateLeaf(cfg, onDone){
+  flipping = true;
+  leaf.style.left = cfg.left;
+  leaf.style.width = cfg.width;
+  leaf.style.transformOrigin = cfg.origin;
+  paint(leafFront,cfg.front);
+  paint(leafBack,cfg.back);
+  shadeEl.style.left = cfg.left;
+  shadeEl.style.width = cfg.width;
+  shadeEl.style.background = cfg.shadeDir==='right'
+    ? 'linear-gradient(to right, rgba(0,0,0,.5), rgba(0,0,0,0) 55%)'
+    : 'linear-gradient(to left, rgba(0,0,0,.5), rgba(0,0,0,0) 55%)';
+  leaf.style.display='block';
+  leaf.style.transform = `rotateY(${cfg.fromDeg}deg)`;
+  const duration=620;
+  const start=performance.now();
+  const span=cfg.toDeg-cfg.fromDeg;
+  function step(now){
+    const t=Math.min(1,(now-start)/duration);
+    const eased=easeInOutCubic(t);
+    const angle=cfg.fromDeg+span*eased;
+    const lift=Math.sin(t*Math.PI)*7;
+    leaf.style.transform = `rotateY(${angle}deg) translateY(${-lift}px)`;
+    shadeEl.style.opacity = Math.sin(Math.min(1,t)*Math.PI)*0.5;
+    if(t<1){ requestAnimationFrame(step); }
+    else {
+      leaf.style.display='none';
+      shadeEl.style.opacity=0;
+      flipping=false;
+      onDone();
+    }
+  }
+  requestAnimationFrame(step);
+}
+
+function goNext(){
+  if(flipping) return;
+  if(mode==='cover'){
+    if(TOTAL<2) return;
+    animateLeaf({left:'0%',width:'100%',origin:'left center',fromDeg:0,toDeg:-180,
+      front:1,back:2,shadeDir:'right'},
+      ()=>{ mode='spread'; leftNum=2; rightNum=3; updateUI(); });
+    return;
+  }
+  if(rightNum>=TOTAL) return;
+  const N=leftNum;
+  const newRight=N+3;
+  if(newRight<=TOTAL){
+    slotRight.style.visibility='visible';
+    paint(slotRight,newRight);
+  } else {
+    slotRight.style.visibility='hidden';
+  }
+  animateLeaf({left:'50%',width:'50%',origin:'left center',fromDeg:0,toDeg:-180,
+    front:N+1,back:N+2,shadeDir:'right'},
+    ()=>{ leftNum=N+2; rightNum=N+3; updateUI(); });
+}
+
+function goPrev(){
+  if(flipping) return;
+  if(mode==='cover') return;
+  if(leftNum<=2){
+    viewport.style.transition='none';
+    viewport.style.setProperty('--ar', AR_SINGLE);
+    slotLeft.style.display='none';
+    slotRight.style.display='none';
+    void viewport.offsetWidth;
+    viewport.style.transition='';
+    animateLeaf({left:'0%',width:'100%',origin:'left center',fromDeg:-180,toDeg:0,
+      front:1,back:2,shadeDir:'left'},
+      ()=>{ mode='cover'; updateUI(); });
+    return;
+  }
+  const N=leftNum;
+  paint(slotLeft,N-2);
+  animateLeaf({left:'0%',width:'50%',origin:'right center',fromDeg:0,toDeg:180,
+    front:N,back:N-1,shadeDir:'left'},
+    ()=>{ leftNum=N-2; rightNum=N-1; updateUI(); });
+}
+
+document.getElementById('btn-prev').addEventListener('click', goPrev);
+document.getElementById('btn-next').addEventListener('click', goNext);
+let dragMoved=false;
+document.getElementById('zone-prev').addEventListener('click', ()=>{ if(dragMoved){dragMoved=false;return;} goPrev(); });
+document.getElementById('zone-next').addEventListener('click', ()=>{ if(dragMoved){dragMoved=false;return;} goNext(); });
+window.addEventListener('keydown', e=>{
+  if(e.key==='ArrowRight') goNext();
+  if(e.key==='ArrowLeft') goPrev();
+  if(e.key==='+'||e.key==='=') setScale(scale+0.25);
+  if(e.key==='-') setScale(scale-0.25);
+  if(e.key==='0') setScale(1);
+  if(e.key==='Escape') setScale(1);
+});
+
+// ── 확대/축소 & 드래그 이동 ──
+const zoomPct = document.getElementById('zoom-pct');
+const btnZoomIn = document.getElementById('btn-zoom-in');
+const btnZoomOut = document.getElementById('btn-zoom-out');
+const MIN_SCALE=1, MAX_SCALE=3.5;
+let scale=1, panX=0, panY=0;
+
+function applyTransform(){
+  stageEl.style.transform = `translate(${panX}px,${panY}px) scale(${scale})`;
+  zoomPct.textContent = Math.round(scale*100)+'%';
+}
+function clampPan(){
+  const w = stageEl.offsetWidth, h = stageEl.offsetHeight;
+  const boundX = Math.max(0, (w*scale - w)/2);
+  const boundY = Math.max(0, (h*scale - h)/2);
+  panX = Math.max(-boundX, Math.min(boundX, panX));
+  panY = Math.max(-boundY, Math.min(boundY, panY));
+}
+function layoutZoomedStage(){
+  const isZoomed = viewport.classList.contains('zoomed');
+  if(!isZoomed){ stageEl.style.width=''; stageEl.style.height=''; return; }
+  const ar = (mode==='cover') ? AR_SINGLE : AR_SPREAD;
+  const pad = 104;
+  const availW = Math.max(200, window.innerWidth - pad);
+  const availH = Math.max(200, window.innerHeight - pad);
+  let w = availH*ar, h = availH;
+  if(w>availW){ w=availW; h=availW/ar; }
+  stageEl.style.width = w+'px';
+  stageEl.style.height = h+'px';
+  fitAll();
+}
+function updateZoomedState(){
+  const isZoomed = scale > 1.001;
+  viewport.classList.toggle('zoomed', isZoomed);
+  document.body.classList.toggle('is-zoomed', isZoomed);
+  layoutZoomedStage();
+  fitAll();
+}
+window.addEventListener('resize', layoutZoomedStage);
+function setScale(next){
+  scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, next));
+  if(scale===1){ panX=0; panY=0; }
+  clampPan();
+  applyTransform();
+  updateZoomedState();
+}
+
+btnZoomIn.addEventListener('click', ()=>setScale(scale+0.25));
+document.getElementById('zoom-exit').addEventListener('click', ()=>setScale(1));
+viewport.addEventListener('click', e=>{ if(e.target===viewport && scale>1) setScale(1); });
+btnZoomOut.addEventListener('click', ()=>setScale(scale-0.25));
+zoomPct.addEventListener('click', ()=>setScale(1));
+
+viewport.addEventListener('wheel', e=>{
+  e.preventDefault();
+  setScale(scale + (e.deltaY<0 ? 0.15 : -0.15));
+}, {passive:false});
+
+let dragging=false, dragStartX=0, dragStartY=0, panStartX=0, panStartY=0;
+function dragStart(x,y){
+  if(scale<=1) return;
+  dragging=true; dragMoved=false;
+  dragStartX=x; dragStartY=y; panStartX=panX; panStartY=panY;
+  stageEl.classList.add('dragging');
+}
+function dragMoveTo(x,y){
+  if(!dragging) return;
+  const dx=x-dragStartX, dy=y-dragStartY;
+  if(Math.abs(dx)+Math.abs(dy)>4) dragMoved=true;
+  panX=panStartX+dx; panY=panStartY+dy;
+  clampPan(); applyTransform();
+}
+function dragEnd(){ dragging=false; stageEl.classList.remove('dragging'); }
+
+viewport.addEventListener('mousedown', e=>dragStart(e.clientX,e.clientY));
+window.addEventListener('mousemove', e=>dragMoveTo(e.clientX,e.clientY));
+window.addEventListener('mouseup', dragEnd);
+
+function touchDist(t){ const dx=t[0].clientX-t[1].clientX, dy=t[0].clientY-t[1].clientY; return Math.sqrt(dx*dx+dy*dy); }
+let pinchStartDist=0, pinchStartScale=1;
+viewport.addEventListener('touchstart', e=>{
+  if(e.touches.length===2){
+    pinchStartDist=touchDist(e.touches);
+    pinchStartScale=scale;
+    dragging=false;
+  } else if(e.touches.length===1){
+    dragStart(e.touches[0].clientX, e.touches[0].clientY);
+  }
+}, {passive:false});
+viewport.addEventListener('touchmove', e=>{
+  if(e.touches.length===2){
+    e.preventDefault();
+    setScale(pinchStartScale*(touchDist(e.touches)/pinchStartDist));
+  } else if(e.touches.length===1 && dragging){
+    e.preventDefault();
+    dragMoveTo(e.touches[0].clientX, e.touches[0].clientY);
+  }
+}, {passive:false});
+viewport.addEventListener('touchend', dragEnd);
+
+layoutZoomedStage();
+
+  // ── 기본 틀 추가분: 글/그림 쪽 맞추기 · 바로 가기 · 밀어서 넘기기 ──
+  window.addEventListener('resize', fitAll);
+  viewport.addEventListener('transitionend', fitAll);
+  function goTo(n){
+    if (flipping) return;
+    n = Math.max(1, Math.min(TOTAL, n | 0));
+    if (n === 1) { mode = 'cover'; }
+    else { mode = 'spread'; leftNum = (n % 2 === 0) ? n : n - 1; rightNum = leftNum + 1; }
+    updateUI();
+  }
+  let swipeX = null, swipeY = 0;
+  viewport.addEventListener('touchstart', e => { if (scale <= 1 && e.touches.length === 1) { swipeX = e.touches[0].clientX; swipeY = e.touches[0].clientY; } else swipeX = null; }, { passive: true });
+  viewport.addEventListener('touchend', e => {
+    if (swipeX === null || scale > 1) return;
+    const t = e.changedTouches[0], dx = t.clientX - swipeX, dy = t.clientY - swipeY;
+    swipeX = null;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) { dragMoved = true; setTimeout(() => { dragMoved = false; }, 400); dx < 0 ? goNext() : goPrev(); }
+  });
+  window.BOOKAPI = { goNext, goPrev, goTo, get total(){ return TOTAL; } };
+  try { extras(); } catch (e) { console.error(e); }
+  updateUI();
+}
+
+function paint(el, n){
+  const p = PAGES[n - 1];
+  if (!p) { el.style.backgroundImage = 'none'; el.innerHTML = ''; return; }
+  if (p.src) { el.innerHTML = ''; el.style.backgroundImage = `url(${p.src})`; return; }
+  el.style.backgroundImage = 'none';
+  el.innerHTML = `<div class="pg-html" style="width:${BOOK.pageW}px;height:${BOOK.pageH}px">${p.html}</div>`;
+  fitOne(el.firstElementChild);
+}
+function fitOne(inner){
+  const st = document.getElementById('stage');
+  const k = (st.offsetHeight || 560) / BOOK.pageH;
+  inner.style.transform = `scale(${k})`;
+}
+function fitAll(){ document.querySelectorAll('#stage .pg-html').forEach(fitOne); }
+
+boot();
+</script>
+</body>
+</html>
